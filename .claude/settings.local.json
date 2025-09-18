@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir:*)",
+      "Bash(rm:*)",
+      "Bash(touch:*)",
+      "Bash(npm run dev:*)",
+      "Bash(tar:*)",
+      "Bash(npm install:*)",
+      "Bash(./run-demo.sh:*)",
+      "Bash(apt-get:*)",
+      "Bash(apt-get install:*)",
+      "Bash(npx nest build:*)",
+      "Bash(lsof:*)",
+      "Bash(pnpm run dev:*)",
+      "Bash(source:*)",
+      "Bash(pnpm install:*)",
+      "Bash(export:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

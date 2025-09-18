@@ -1,0 +1,609 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+enum Role {
+  CONSUMER
+  COURIER
+  MERCHANT_OWNER
+  MERCHANT_STAFF
+  ADMIN
+  SUPPORT
+}
+
+enum KycStatus {
+  PENDING
+  IN_PROGRESS
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum KycProvider {
+  PERSONA
+  TRULIOO
+  VERATAD
+  ONFIDO
+  MOCK
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING_PAYMENT
+  PAID
+  CONFIRMED
+  PREPARING
+  READY_FOR_PICKUP
+  DISPATCHED
+  IN_TRANSIT
+  ARRIVED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum DeliveryType {
+  ON_DEMAND
+  SCHEDULED
+  CURBSIDE_PICKUP
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  PARTIAL_REFUND
+}
+
+enum PaymentMethod {
+  CARD
+  WALLET
+  BANK_TRANSFER
+}
+
+enum VehicleType {
+  BICYCLE
+  SCOOTER
+  MOTORCYCLE
+  CAR
+  VAN
+}
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  phone             String?   @unique
+  passwordHash      String
+  role              Role
+  firstName         String
+  lastName          String
+  dateOfBirth       DateTime?
+  isEmailVerified   Boolean   @default(false)
+  isPhoneVerified   Boolean   @default(false)
+  isActive          Boolean   @default(true)
+  isBanned          Boolean   @default(false)
+  banReason         String?
+  termsAcceptedAt   DateTime?
+  privacyAcceptedAt DateTime?
+  ageVerifiedAt     DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  kyc             Kyc[]
+  addresses       Address[]
+  devices         Device[]
+  merchantStaff   MerchantStaff[]
+  courierProfile  CourierProfile?
+  consumerProfile ConsumerProfile?
+  orders          Order[]
+  ratings         Rating[]
+  reviews         Review[]
+  supportTickets  SupportTicket[]
+  auditLogs       AuditLog[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([role])
+}
+
+model Kyc {
+  id               String       @id @default(cuid())
+  userId           String
+  provider         KycProvider
+  status           KycStatus
+  documentType     String?
+  documentNumber   String?
+  documentFrontUrl String?
+  documentBackUrl  String?
+  selfieUrl        String?
+  livenessScore    Float?
+  verificationId   String?
+  providerData     Json?
+  rejectionReason  String?
+  expiresAt        DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, status])
+  @@index([verificationId])
+}
+
+model ConsumerProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  preferredCategories String[]
+  allergyInfo         String?
+  loyaltyPoints       Int      @default(0)
+  referralCode        String   @unique
+  referredBy          String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model CourierProfile {
+  id                  String      @id @default(cuid())
+  userId              String      @unique
+  vehicleType         VehicleType
+  vehicleMake         String?
+  vehicleModel        String?
+  vehicleYear         Int?
+  vehiclePlate        String?
+  driverLicenseNumber String?
+  driverLicenseUrl    String?
+  insuranceNumber     String?
+  insuranceUrl        String?
+  backgroundCheckUrl  String?
+  isAvailable         Boolean     @default(false)
+  currentLat          Float?
+  currentLng          Float?
+  acceptanceRate      Float       @default(100)
+  completionRate      Float       @default(100)
+  avgRating           Float       @default(5)
+  totalDeliveries     Int         @default(0)
+  totalEarnings       Decimal     @default(0) @db.Decimal(10, 2)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id])
+  assignments Assignment[]
+  deliveries  Delivery[]
+  payouts     Payout[]
+
+  @@index([isAvailable])
+  @@index([currentLat, currentLng])
+}
+
+model Merchant {
+  id                  String          @id @default(cuid())
+  businessName        String
+  legalName           String
+  taxId               String?
+  businessType        String
+  description         String?
+  logoUrl             String?
+  bannerUrl           String?
+  websiteUrl          String?
+  isVerified          Boolean         @default(false)
+  isActive            Boolean         @default(true)
+  commissionRate      Float           @default(15)
+  avgPrepTime         Int             @default(15)
+  minOrderAmount      Decimal?        @db.Decimal(10, 2)
+  maxOrderAmount      Decimal?        @db.Decimal(10, 2)
+  businessLicenseUrl  String?
+  tobaccoLicenseUrl   String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  locations Location[]
+  staff     MerchantStaff[]
+  products  Product[]
+  orders    Order[]
+  payouts   Payout[]
+
+  @@index([isActive, isVerified])
+}
+
+model MerchantStaff {
+  id         String   @id @default(cuid())
+  merchantId String
+  userId     String
+  isOwner    Boolean  @default(false)
+  canManageOrders Boolean @default(true)
+  canManageProducts Boolean @default(false)
+  canManageStaff Boolean @default(false)
+  canViewReports Boolean @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@unique([merchantId, userId])
+}
+
+model Location {
+  id            String   @id @default(cuid())
+  merchantId    String
+  name          String
+  addressLine1  String
+  addressLine2  String?
+  city          String
+  state         String
+  zipCode       String
+  country       String   @default("US")
+  lat           Float
+  lng           Float
+  phone         String
+  email         String?
+  isActive      Boolean  @default(true)
+  isPrimary     Boolean  @default(false)
+  operatingHours Json
+  deliveryRadius Float   @default(5)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+  orders   Order[]
+
+  @@index([merchantId, isActive])
+  @@index([lat, lng])
+}
+
+model Product {
+  id              String   @id @default(cuid())
+  merchantId      String
+  sku             String
+  name            String
+  description     String?
+  category        String
+  subcategory     String?
+  brand           String?
+  nicotineStrength String?
+  flavor          String?
+  size            String?
+  unit            String   @default("unit")
+  price           Decimal  @db.Decimal(10, 2)
+  compareAtPrice  Decimal? @db.Decimal(10, 2)
+  cost            Decimal? @db.Decimal(10, 2)
+  taxable         Boolean  @default(true)
+  ageRestricted   Boolean  @default(true)
+  minAge          Int      @default(21)
+  imageUrl        String?
+  images          String[]
+  barcode         String?
+  weight          Float?
+  isActive        Boolean  @default(true)
+  stock           Int      @default(0)
+  lowStockAlert   Int      @default(10)
+  trackInventory  Boolean  @default(true)
+  maxPerOrder     Int?
+  tags            String[]
+  metadata        Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  merchant   Merchant    @relation(fields: [merchantId], references: [id])
+  orderItems OrderItem[]
+
+  @@unique([merchantId, sku])
+  @@index([merchantId, isActive])
+  @@index([category])
+  @@index([name])
+}
+
+model Address {
+  id            String   @id @default(cuid())
+  userId        String
+  label         String?
+  addressLine1  String
+  addressLine2  String?
+  city          String
+  state         String
+  zipCode       String
+  country       String   @default("US")
+  lat           Float?
+  lng           Float?
+  isDefault     Boolean  @default(false)
+  isVerified    Boolean  @default(false)
+  instructions  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id])
+  orders Order[]
+
+  @@index([userId])
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  orderNumber     String        @unique
+  userId          String
+  merchantId      String
+  locationId      String
+  addressId       String?
+  deliveryType    DeliveryType
+  status          OrderStatus
+  subtotal        Decimal       @db.Decimal(10, 2)
+  tax             Decimal       @db.Decimal(10, 2)
+  deliveryFee     Decimal       @db.Decimal(10, 2)
+  serviceFee      Decimal       @db.Decimal(10, 2)
+  tip             Decimal       @default(0) @db.Decimal(10, 2)
+  discount        Decimal       @default(0) @db.Decimal(10, 2)
+  total           Decimal       @db.Decimal(10, 2)
+  promoCode       String?
+  scheduledFor    DateTime?
+  estimatedDelivery DateTime?
+  actualDelivery  DateTime?
+  notes           String?
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id])
+  merchant   Merchant    @relation(fields: [merchantId], references: [id])
+  location   Location    @relation(fields: [locationId], references: [id])
+  address    Address?    @relation(fields: [addressId], references: [id])
+  items      OrderItem[]
+  payment    Payment?
+  assignment Assignment?
+  delivery   Delivery?
+  events     OrderEvent[]
+  ratings    Rating[]
+
+  @@index([userId])
+  @@index([merchantId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  productId    String
+  quantity     Int
+  price        Decimal @db.Decimal(10, 2)
+  total        Decimal @db.Decimal(10, 2)
+  notes        String?
+  modifiers    Json?
+
+  order   Order   @relation(fields: [orderId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+}
+
+model OrderEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  event     String
+  data      Json?
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId, createdAt])
+}
+
+model Assignment {
+  id            String   @id @default(cuid())
+  orderId       String   @unique
+  courierId     String
+  status        String
+  offeredAt     DateTime @default(now())
+  acceptedAt    DateTime?
+  rejectedAt    DateTime?
+  completedAt   DateTime?
+  estimatedPickup DateTime?
+  estimatedDelivery DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  order   Order          @relation(fields: [orderId], references: [id])
+  courier CourierProfile @relation(fields: [courierId], references: [id])
+
+  @@index([courierId, status])
+}
+
+model Delivery {
+  id              String   @id @default(cuid())
+  orderId         String   @unique
+  courierId       String
+  pickupTime      DateTime?
+  deliveryTime    DateTime?
+  signature       String?
+  photoProofUrl   String?
+  idScanUrl       String?
+  selfieProofUrl  String?
+  recipientName   String?
+  recipientAge    Int?
+  deliveryNotes   String?
+  rating          Float?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  order   Order          @relation(fields: [orderId], references: [id])
+  courier CourierProfile @relation(fields: [courierId], references: [id])
+
+  @@index([courierId])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  orderId         String        @unique
+  method          PaymentMethod
+  status          PaymentStatus
+  amount          Decimal       @db.Decimal(10, 2)
+  currency        String        @default("USD")
+  stripePaymentId String?
+  stripeCustomerId String?
+  cardLast4       String?
+  cardBrand       String?
+  failureReason   String?
+  refundedAmount  Decimal?      @db.Decimal(10, 2)
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([stripePaymentId])
+}
+
+model Payout {
+  id            String   @id @default(cuid())
+  merchantId    String?
+  courierId     String?
+  amount        Decimal  @db.Decimal(10, 2)
+  currency      String   @default("USD")
+  status        String
+  method        String
+  stripeTransferId String?
+  period        String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  merchant Merchant?       @relation(fields: [merchantId], references: [id])
+  courier  CourierProfile? @relation(fields: [courierId], references: [id])
+
+  @@index([merchantId])
+  @@index([courierId])
+}
+
+model Rating {
+  id        String   @id @default(cuid())
+  orderId   String
+  userId    String
+  rating    Float
+  type      String
+  targetId  String
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@index([targetId, type])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  targetId  String
+  targetType String
+  rating    Float
+  title     String?
+  comment   String?
+  isVerified Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([targetId, targetType])
+}
+
+model Device {
+  id           String   @id @default(cuid())
+  userId       String
+  fingerprint  String   @unique
+  platform     String
+  model        String?
+  os           String?
+  appVersion   String?
+  pushToken    String?
+  ipAddress    String?
+  lastUsedAt   DateTime @default(now())
+  isTrusted    Boolean  @default(false)
+  isBlocked    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([fingerprint])
+}
+
+model SupportTicket {
+  id          String   @id @default(cuid())
+  userId      String
+  category    String
+  subject     String
+  description String
+  status      String   @default("OPEN")
+  priority    String   @default("MEDIUM")
+  assignedTo  String?
+  resolvedAt  DateTime?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entity     String
+  entityId   String?
+  changes    Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+model Market {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  state           String
+  timezone        String
+  isActive        Boolean  @default(true)
+  deliveryRadius  Float    @default(10)
+  minOrderAmount  Decimal  @db.Decimal(10, 2)
+  deliveryFee     Decimal  @db.Decimal(10, 2)
+  serviceFeeRate  Float    @default(10)
+  taxRate         Float
+  operatingHours  Json
+  geofence        Json
+  maxOrdersPerDay Int?
+  ageLimit        Int      @default(21)
+  requiresSignature Boolean @default(true)
+  allowsScheduled Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([isActive])
+}
+
+model FeatureFlag {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       Boolean  @default(false)
+  description String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
